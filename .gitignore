@@ -1,0 +1,10 @@
+node_modules/
+backend/*.json
+!backend/package.json
+!backend/package-lock.json
+backend/credenciais/
+.env
+.env.*
+*.pem
+*.log
+.DS_Store

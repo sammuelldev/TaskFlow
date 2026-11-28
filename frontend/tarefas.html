@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f4ed">
+  <meta name="description" content="Cadastre tarefas e acompanhe o que já foi concluído.">
+  <title>Minhas tarefas · TaskFlow</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="script.js"></script>
+</head>
+<body hidden>
+  <a class="skip" href="#principal">Ir para o conteúdo</a>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5m10-5v5M3 11h18"/></symbol>
+    <symbol id="checklist" viewBox="0 0 24 24"><path d="m3 6 2 2 4-5M12 6h9M3 13h5m4 0h9M3 19h5m4 0h9"/></symbol>
+  </svg>
+  <aside class="rail">
+    <a class="brand" href="#principal" aria-label="TaskFlow — visão geral"><span>TF</span>TaskFlow</a>
+    <nav aria-label="Navegação principal">
+      <a href="#principal" aria-current="location"><svg><use href="#home"/></svg>Visão geral</a>
+      <a href="#tarefas" data-todas><svg><use href="#list"/></svg>Todas as tarefas</a>
+    </nav>
+    <button type="button" id="sair" class="secondary">Sair da conta</button>
+  </aside>
+  <main id="principal" tabindex="-1">
+    <div class="workspace">
+      <header>
+        <p class="date" id="hoje"></p>
+        <h1>Minhas tarefas</h1>
+        <p class="intro">Um passo de cada vez.</p>
+        <button class="primary add" id="nova"><svg><use href="#plus"/></svg>Nova tarefa</button>
+      </header>
+      <section id="tarefas" tabindex="-1" aria-label="Lista de tarefas">
+        <p class="summary" id="contagem" aria-live="polite">Carregando tarefas…</p>
+        <div class="filters" role="group" aria-label="Filtrar tarefas">
+          <button data-filtro="todas" aria-pressed="true">Todas</button>
+          <button data-filtro="pendentes" aria-pressed="false">Pendentes</button>
+          <button data-filtro="concluidas" aria-pressed="false">Concluídas</button>
+        </div>
+        <div id="estado" class="empty" hidden>
+          <span class="empty-icon"><svg><use href="#checklist"/></svg></span>
+          <h2 id="estado-titulo"></h2>
+          <p id="estado-texto"></p>
+          <button id="recarregar" class="secondary" hidden>Tentar novamente</button>
+        </div>
+        <ul id="lista"></ul>
+      </section>
+    </div>
+    <aside class="progress-card" aria-labelledby="ritmo">
+      <h2 id="ritmo">Seu ritmo</h2>
+      <p class="ratio"><strong id="feitas">—</strong> <span>de <b id="total">—</b></span></p>
+      <progress id="progresso" max="1" value="0" aria-label="Tarefas concluídas"></progress>
+      <p class="pace" id="ritmo-texto">Carregando progresso…</p>
+      <a href="#tarefas" data-todas>Ver todas <svg><use href="#arrow"/></svg></a>
+    </aside>
+  </main>
+
+  <template id="linha">
+    <li class="task">
+      <input class="toggle" type="checkbox">
+      <div class="task-copy"><strong></strong><p></p></div>
+      <span class="created"><svg><use href="#calendar"/></svg><time></time></span>
+      <span class="pill"></span>
+      <button class="icon remove" type="button"><svg><use href="#trash"/></svg></button>
+    </li>
+  </template>
+
+  <dialog id="cadastro" aria-labelledby="cadastro-titulo">
+    <form id="formulario">
+      <h2 id="cadastro-titulo">Nova tarefa</h2>
+      <label for="titulo">Título da tarefa</label>
+      <input id="titulo" required maxlength="120" placeholder="Ex.: Revisar banco de dados" autofocus>
+      <label for="descricao">Descrição <span>(opcional)</span></label>
+      <textarea id="descricao" maxlength="1000" rows="4" placeholder="Acrescente os detalhes da tarefa"></textarea>
+      <p class="error" id="form-erro" role="alert"></p>
+      <div class="actions"><button class="secondary" type="button" data-fechar>Cancelar</button><button class="primary" type="submit">Adicionar tarefa</button></div>
+    </form>
+  </dialog>
+  <dialog id="exclusao" aria-labelledby="excluir-titulo" aria-describedby="aviso">
+    <h2 id="excluir-titulo">Excluir tarefa?</h2>
+    <p id="aviso"></p>
+    <p class="error" id="excluir-erro" role="alert"></p>
+    <div class="actions"><button class="secondary" data-fechar autofocus>Cancelar</button><button class="danger" id="excluir">Excluir tarefa</button></div>
+  </dialog>
+  <div id="feedback" role="status"></div>
+</body>
+</html>

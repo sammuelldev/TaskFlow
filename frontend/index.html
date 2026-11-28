@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · TaskFlow</title><link rel="stylesheet" href="./style.css">
+  <script src="./acesso.js" type="module"></script>
+</head>
+<body class="acesso">
+  <main class="auth-box">
+    <div class="brand"><span>TF</span>TaskFlow</div>
+    <h1 id="cabecalho">Entrar</h1>
+    <p id="instrucao">Acesse sua lista de tarefas.</p>
+    <form id="acesso">
+      <label for="email">E-mail</label><input type="email" id="email" autocomplete="email" required>
+      <label for="senha">Senha</label><input type="password" id="senha" autocomplete="current-password" required>
+      <p class="error" id="erro" role="alert"></p>
+      <button id="enviar" class="primary" disabled>Entrar</button>
+    </form>
+    <button id="alternar" class="secondary" disabled>Criar conta</button>
+  </main>
+</body>
+</html>

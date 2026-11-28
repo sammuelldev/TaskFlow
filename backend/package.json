@@ -1,0 +1,10 @@
+{
+  "name": "taskflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gerenciador acadêmico de tarefas com Express e Cloud Firestore",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=24.12.0" },
+  "dependencies": { "express": "^5.2.1", "firebase-admin": "^13.6.0" }
+}
