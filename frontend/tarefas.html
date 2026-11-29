@@ -15,6 +15,7 @@
     <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></symbol>
     <symbol id="list" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
     <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="pencil" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
     <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5m10-5v5M3 11h18"/></symbol>
@@ -64,10 +65,15 @@
   <template id="linha">
     <li class="task">
       <input class="toggle" type="checkbox">
-      <div class="task-copy"><strong></strong><p></p></div>
-      <span class="created"><svg><use href="#calendar"/></svg><time></time></span>
-      <span class="pill"></span>
-      <button class="icon remove" type="button"><svg><use href="#trash"/></svg></button>
+      <div class="task-copy"><strong></strong><p></p><span class="created">Criada em <time></time></span></div>
+      <div class="task-meta">
+        <div class="deadline" hidden><span><svg aria-hidden="true"><use href="#calendar"/></svg><time></time></span><small hidden>Em atraso</small></div>
+        <span class="pill"></span>
+      </div>
+      <div class="task-actions">
+        <button class="icon edit" type="button" aria-label="Editar tarefa" title="Editar tarefa"><svg aria-hidden="true"><use href="#pencil"/></svg></button>
+        <button class="icon remove" type="button"><svg aria-hidden="true"><use href="#trash"/></svg></button>
+      </div>
     </li>
   </template>
 
@@ -78,6 +84,8 @@
       <input id="titulo" required maxlength="120" placeholder="Ex.: Revisar banco de dados" autofocus>
       <label for="descricao">Descrição <span>(opcional)</span></label>
       <textarea id="descricao" maxlength="1000" rows="4" placeholder="Acrescente os detalhes da tarefa"></textarea>
+      <label for="prazo">Entregar até <span>(opcional)</span></label>
+      <input id="prazo" type="date" min="0001-01-01" max="9999-12-31">
       <p class="error" id="form-erro" role="alert"></p>
       <div class="actions"><button class="secondary" type="button" data-fechar>Cancelar</button><button class="primary" type="submit">Adicionar tarefa</button></div>
     </form>

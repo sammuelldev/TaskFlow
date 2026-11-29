@@ -19,12 +19,14 @@ const cadastro = $('#cadastro');
 const exclusao = $('#exclusao');
 const formulario = $('#formulario');
 const dataCurta = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
+const dataPrazo = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' });
 const dataCompleta = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeStyle: 'short' });
 
 // Mantém a última resposta da API apenas para desenhar e filtrar a tela.
 let tarefas = [];
 let filtro = 'todas';
 let selecionada = null;
+let emEdicao = null;
 let ocupada = false;
 let carregada = false;
 let avisoTimer;
@@ -56,7 +58,7 @@ function avisar(texto) {
 
 function bloquear(valor) {
   ocupada = valor;
-  for (const controle of document.querySelectorAll('.toggle,.remove,dialog button,#recarregar')) {
+  for (const controle of document.querySelectorAll('.toggle,.icon,dialog button,#formulario input,#descricao,#recarregar')) {
     controle.disabled = valor;
   }
   $('#nova').disabled = valor || !carregada;
@@ -69,7 +71,14 @@ function mostrarEstado(titulo, texto, repetir = false) {
   $('#recarregar').hidden = !repetir;
 }
 
+function diaLocal(data) {
+  return [data.getFullYear(), String(data.getMonth() + 1).padStart(2, '0'), String(data.getDate()).padStart(2, '0')].join('-');
+}
+
 function desenhar() {
+  const agora = new Date();
+  const hoje = diaLocal(agora);
+  const amanha = diaLocal(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + 1));
   const total = tarefas.length;
   const feitas = tarefas.filter(t => t.concluida).length;
   const pendentes = total - feitas;
@@ -109,11 +118,22 @@ function desenhar() {
     descricao.textContent = tarefa.descricao;
     descricao.hidden = !tarefa.descricao;
     const data = new Date(tarefa.criadaEm);
-    const time = linha.querySelector('time');
+    const time = linha.querySelector('.created time');
     time.dateTime = tarefa.criadaEm;
     time.textContent = dataCurta.format(data);
     time.title = 'Criada em ' + dataCompleta.format(data);
     time.setAttribute('aria-label', time.title);
+    if (tarefa.prazo) {
+      const prazo = linha.querySelector('.deadline');
+      prazo.hidden = false;
+      const dia = prazo.querySelector('time');
+      dia.dateTime = tarefa.prazo;
+      let rotulo = dataPrazo.format(new Date(tarefa.prazo + 'T00:00:00Z'));
+      if (tarefa.prazo === hoje) rotulo = 'Hoje';
+      if (tarefa.prazo === amanha) rotulo = 'Amanhã';
+      dia.textContent = 'Prazo: ' + rotulo;
+      prazo.querySelector('small').hidden = tarefa.concluida || tarefa.prazo >= hoje;
+    }
     linha.querySelector('.pill').textContent = tarefa.concluida ? 'Concluída' : 'Pendente';
     const remover = linha.querySelector('.remove');
     remover.title = 'Excluir ' + tarefa.titulo;
@@ -165,11 +185,20 @@ function indicarSecao() {
 }
 window.addEventListener('hashchange', indicarSecao);
 indicarSecao();
-$('#nova').onclick = () => {
+function abrirFormulario(tarefa = null) {
+  emEdicao = tarefa;
   formulario.reset();
+  $('#cadastro-titulo').textContent = tarefa ? 'Editar tarefa' : 'Nova tarefa';
+  formulario.querySelector('[type="submit"]').textContent = tarefa ? 'Salvar alterações' : 'Adicionar tarefa';
+  if (tarefa) {
+    $('#titulo').value = tarefa.titulo;
+    $('#descricao').value = tarefa.descricao || '';
+    $('#prazo').value = tarefa.prazo || '';
+  }
   $('#form-erro').textContent = '';
   cadastro.showModal();
-};
+}
+$('#nova').onclick = () => abrirFormulario();
 $('#recarregar').onclick = carregar;
 for (const dialogo of [cadastro, exclusao]) {
   dialogo.querySelector('[data-fechar]').onclick = () => dialogo.close();
@@ -188,16 +217,27 @@ formulario.onsubmit = async evento => {
   $('#form-erro').textContent = '';
   bloquear(true);
   try {
-    const nova = await requisitar('', 'POST', { titulo, descricao: $('#descricao').value.trim() });
-    tarefas.unshift(nova);
-    filtrar(filtro === 'concluidas' ? 'todas' : filtro);
+    const dados = { titulo, descricao: $('#descricao').value.trim(), prazo: $('#prazo').value || null };
+    if (emEdicao) {
+      const alteracoes = Object.fromEntries(Object.entries(dados).filter(([campo, valor]) => valor !== emEdicao[campo]));
+      if (Object.keys(alteracoes).length) {
+        const atualizada = await requisitar('/' + emEdicao.id, 'PATCH', alteracoes);
+        Object.assign(emEdicao, atualizada);
+      }
+    } else {
+      tarefas.unshift(await requisitar('', 'POST', dados));
+    }
+    desenhar();
     cadastro.close();
-    avisar('Tarefa adicionada.');
+    avisar(emEdicao ? 'Alterações salvas.' : 'Tarefa adicionada.');
   } catch (erro) {
     $('#form-erro').textContent = erro.message;
   } finally {
     bloquear(false);
-    if (!cadastro.open) $('#nova').focus();
+    if (!cadastro.open) {
+      const editar = emEdicao && lista.querySelector('[data-id="' + emEdicao.id + '"] .edit');
+      (editar || $('#nova')).focus();
+    }
   }
 };
 
@@ -206,6 +246,7 @@ lista.onchange = async evento => {
   const id = evento.target.closest('li').dataset.id;
   const tarefa = tarefas.find(t => t.id === id);
   const concluida = evento.target.checked;
+  evento.target.checked = tarefa.concluida;
   bloquear(true);
   try {
     const atualizada = await requisitar('/' + id, 'PATCH', { concluida });
@@ -222,9 +263,11 @@ lista.onchange = async evento => {
 };
 
 lista.onclick = evento => {
-  const botao = evento.target.closest('.remove');
+  const botao = evento.target.closest('.task-actions button');
   if (!botao || ocupada) return;
-  selecionada = tarefas.find(t => t.id === botao.closest('li').dataset.id);
+  const tarefa = tarefas.find(t => t.id === botao.closest('li').dataset.id);
+  if (botao.matches('.edit')) return abrirFormulario(tarefa);
+  selecionada = tarefa;
   $('#aviso').textContent = '“' + selecionada.titulo + '” será excluída permanentemente.';
   $('#excluir-erro').textContent = '';
   exclusao.showModal();
