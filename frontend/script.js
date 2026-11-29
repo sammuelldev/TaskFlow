@@ -18,6 +18,8 @@ const lista = $('#lista');
 const cadastro = $('#cadastro');
 const exclusao = $('#exclusao');
 const formulario = $('#formulario');
+const busca = $('#busca');
+const ordem = $('#ordem');
 const dataCurta = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
 const dataPrazo = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' });
 const dataCompleta = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeStyle: 'short' });
@@ -62,6 +64,7 @@ function bloquear(valor) {
     controle.disabled = valor;
   }
   $('#nova').disabled = valor || !carregada;
+  busca.disabled = ordem.disabled = valor || !carregada;
 }
 
 function mostrarEstado(titulo, texto, repetir = false) {
@@ -73,6 +76,19 @@ function mostrarEstado(titulo, texto, repetir = false) {
 
 function diaLocal(data) {
   return [data.getFullYear(), String(data.getMonth() + 1).padStart(2, '0'), String(data.getDate()).padStart(2, '0')].join('-');
+}
+
+function emAtraso(tarefa, hoje) {
+  return !tarefa.concluida && Boolean(tarefa.prazo) && tarefa.prazo < hoje;
+}
+
+function normalizar(texto) {
+  return texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+}
+
+function compararPrazos(a, b) {
+  if (!a.prazo || !b.prazo) return Number(Boolean(b.prazo)) - Number(Boolean(a.prazo));
+  return Number(a.concluida) - Number(b.concluida) || a.prazo.localeCompare(b.prazo);
 }
 
 function desenhar() {
@@ -98,13 +114,22 @@ function desenhar() {
   else if (feitas) ritmo = Math.round(100 * feitas / total) + '% das tarefas concluídas.';
   $('#ritmo-texto').textContent = ritmo;
 
-  const visiveis = tarefas.filter(t => filtro === 'todas' || t.concluida === (filtro === 'concluidas'));
+  const termo = normalizar(busca.value);
+  const visiveis = tarefas.filter(tarefa => {
+    if (filtro === 'atrasadas' && !emAtraso(tarefa, hoje)) return false;
+    if (filtro === 'pendentes' && tarefa.concluida) return false;
+    if (filtro === 'concluidas' && !tarefa.concluida) return false;
+    return !termo || normalizar(tarefa.titulo).includes(termo) || normalizar(tarefa.descricao || '').includes(termo);
+  });
+  if (ordem.value === 'prazo') visiveis.sort(compararPrazos);
   lista.replaceChildren();
   $('#estado').hidden = true;
   if (!total) mostrarEstado('Sua lista está vazia', 'Use “Nova tarefa” para adicionar a primeira.');
   else if (!visiveis.length) {
-    mostrarEstado(filtro === 'pendentes' ? 'Nenhuma tarefa pendente' : 'Nenhuma tarefa concluída',
-      filtro === 'pendentes' ? 'Todas as suas tarefas foram concluídas.' : 'Marque uma tarefa na lista para vê-la aqui.');
+    if (termo) mostrarEstado('Nenhuma tarefa encontrada', 'Tente outro termo ou selecione outro filtro.');
+    else if (filtro === 'atrasadas') mostrarEstado('Nenhuma tarefa em atraso', 'As tarefas pendentes com prazo vencido aparecem aqui.');
+    else if (filtro === 'pendentes') mostrarEstado('Nenhuma tarefa pendente', 'Todas as suas tarefas foram concluídas.');
+    else mostrarEstado('Nenhuma tarefa concluída', 'Marque uma tarefa na lista para vê-la aqui.');
   }
   for (const tarefa of visiveis) {
     const linha = $('#linha').content.firstElementChild.cloneNode(true);
@@ -132,7 +157,7 @@ function desenhar() {
       if (tarefa.prazo === hoje) rotulo = 'Hoje';
       if (tarefa.prazo === amanha) rotulo = 'Amanhã';
       dia.textContent = 'Prazo: ' + rotulo;
-      prazo.querySelector('small').hidden = tarefa.concluida || tarefa.prazo >= hoje;
+      prazo.querySelector('small').hidden = !emAtraso(tarefa, hoje);
     }
     linha.querySelector('.pill').textContent = tarefa.concluida ? 'Concluída' : 'Pendente';
     const remover = linha.querySelector('.remove');
@@ -171,11 +196,16 @@ $('#hoje').textContent = new Intl.DateTimeFormat('pt-BR', {
   weekday: 'long', day: 'numeric', month: 'long'
 }).format(new Date());
 
+busca.oninput = ordem.onchange = () => { if (carregada) desenhar(); };
 document.querySelectorAll('[data-filtro]').forEach(botao => {
   botao.onclick = () => { if (!ocupada) filtrar(botao.dataset.filtro); };
 });
 document.querySelectorAll('[data-todas]').forEach(link => {
-  link.onclick = () => { if (!ocupada) filtrar('todas'); };
+  link.onclick = () => {
+    if (ocupada) return;
+    busca.value = '';
+    filtrar('todas');
+  };
 });
 function indicarSecao() {
   for (const link of document.querySelectorAll('nav a')) {
