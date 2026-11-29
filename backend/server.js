@@ -5,6 +5,24 @@ const { conectarFirestore } = require('./firebase');
 
 const { getAuth } = require('firebase-admin/auth');
 
+function validarCampos(dados) {
+  if ('titulo' in dados && (typeof dados.titulo !== 'string' || !dados.titulo.trim() || dados.titulo.trim().length > 120)) {
+    return 'Escreva um título de até 120 caracteres.';
+  }
+  if ('descricao' in dados && (typeof dados.descricao !== 'string' || dados.descricao.trim().length > 1000)) {
+    return 'A descrição deve ser um texto de até 1.000 caracteres.';
+  }
+  if ('concluida' in dados && typeof dados.concluida !== 'boolean') return 'Envie um status válido.';
+  if ('prazo' in dados && dados.prazo !== null) {
+    const prazo = dados.prazo;
+    const data = typeof prazo === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(prazo)
+      ? new Date(prazo + 'T00:00:00Z') : null;
+    if (!data || !Number.isFinite(data.getTime()) || prazo.startsWith('0000') || data.toISOString().slice(0, 10) !== prazo) {
+      return 'Informe um prazo válido no formato YYYY-MM-DD.';
+    }
+  }
+}
+
 function criarApp(db, verificar = token => getAuth().verifyIdToken(token)) {
   const app = express();
   app.disable('x-powered-by');
@@ -44,32 +62,33 @@ function criarApp(db, verificar = token => getAuth().verifyIdToken(token)) {
   app.get('/api/tarefas', async (req, res) => {
     const resultado = await req.tarefas.orderBy('criadaEm', 'desc').get();
     res.json(resultado.docs.map(doc => {
-      const { titulo, descricao, concluida, criadaEm } = doc.data();
-      return { id: doc.id, titulo, descricao, concluida, criadaEm: criadaEm.toDate().toISOString() };
+      const { titulo, descricao, concluida, criadaEm, prazo = null } = doc.data();
+      return { id: doc.id, titulo, descricao, concluida, prazo, criadaEm: criadaEm.toDate().toISOString() };
     }));
   });
 
   app.post('/api/tarefas', async (req, res) => {
-    const { titulo, descricao = '' } = req.body || {};
-    if (typeof titulo !== 'string' || !titulo.trim() || titulo.trim().length > 120) {
-      return res.status(400).json({ erro: 'Escreva um título de até 120 caracteres.' });
-    }
-    if (typeof descricao !== 'string' || descricao.trim().length > 1000) {
-      return res.status(400).json({ erro: 'A descrição deve ser um texto de até 1.000 caracteres.' });
-    }
+    const { titulo, descricao = '', prazo = null } = req.body || {};
+    const erro = validarCampos({ titulo, descricao, prazo });
+    if (erro) return res.status(400).json({ erro });
     const ref = req.tarefas.doc();
-    const dados = { titulo: titulo.trim(), descricao: descricao.trim(), concluida: false };
+    const dados = { titulo: titulo.trim(), descricao: descricao.trim(), prazo, concluida: false };
     const escrita = await ref.create({ ...dados, criadaEm: FieldValue.serverTimestamp() });
     res.status(201).json({ id: ref.id, ...dados, criadaEm: escrita.writeTime.toDate().toISOString() });
   });
 
   app.patch('/api/tarefas/:id', async (req, res) => {
-    const { concluida } = req.body || {};
-    if (typeof concluida !== 'boolean' || Object.keys(req.body).length !== 1) {
-      return res.status(400).json({ erro: 'Envie apenas o campo concluida com true ou false.' });
+    const dados = req.body || {};
+    const campos = Object.keys(dados);
+    if (!campos.length || campos.some(campo => !['titulo', 'descricao', 'prazo', 'concluida'].includes(campo))) {
+      return res.status(400).json({ erro: 'Envie apenas os campos editáveis da tarefa.' });
     }
-    await req.tarefas.doc(req.params.id).update({ concluida });
-    res.json({ id: req.params.id, concluida });
+    const erro = validarCampos(dados);
+    if (erro) return res.status(400).json({ erro });
+    if ('titulo' in dados) dados.titulo = dados.titulo.trim();
+    if ('descricao' in dados) dados.descricao = dados.descricao.trim();
+    await req.tarefas.doc(req.params.id).update(dados);
+    res.json({ id: req.params.id, ...dados });
   });
 
   app.delete('/api/tarefas/:id', async (req, res) => {
