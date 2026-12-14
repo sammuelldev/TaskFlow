@@ -37,4 +37,4 @@ async function preparar() {
     }
   };
 }
-preparar().catch(() => { el('erro').textContent = 'Confira a configuração Web em frontend/config.js e a conexão com a internet.'; });
+preparar().catch(() => { el('erro').textContent = 'Confira a configuração Web em frontend/scripts/config.js e a conexão com a internet.'; });
