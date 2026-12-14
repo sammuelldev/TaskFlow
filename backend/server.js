@@ -5,6 +5,31 @@ const { conectarFirestore } = require('./firebase');
 
 const { getAuth } = require('firebase-admin/auth');
 
+const PRIORIDADES = new Set(['alta', 'media', 'baixa']);
+const CATEGORIA_PADRAO = 'outros';
+
+function dataComoIso(valor) {
+  if (!valor) return null;
+  if (typeof valor.toDate === 'function') return valor.toDate().toISOString();
+  if (valor instanceof Date) return valor.toISOString();
+  return typeof valor === 'string' ? valor : null;
+}
+
+function serializarTarefa(doc) {
+  const dados = doc.data();
+  return {
+    id: doc.id,
+    titulo: dados.titulo,
+    descricao: dados.descricao || '',
+    concluida: Boolean(dados.concluida),
+    prazo: dados.prazo || null,
+    prioridade: PRIORIDADES.has(dados.prioridade) ? dados.prioridade : 'media',
+    categoria: typeof dados.categoria === 'string' && dados.categoria.trim() ? dados.categoria.trim() : CATEGORIA_PADRAO,
+    criadaEm: dataComoIso(dados.criadaEm),
+    concluidaEm: dataComoIso(dados.concluidaEm)
+  };
+}
+
 function validarCampos(dados) {
   if ('titulo' in dados && (typeof dados.titulo !== 'string' || !dados.titulo.trim() || dados.titulo.trim().length > 120)) {
     return 'Escreva um título de até 120 caracteres.';
@@ -13,6 +38,10 @@ function validarCampos(dados) {
     return 'A descrição deve ser um texto de até 1.000 caracteres.';
   }
   if ('concluida' in dados && typeof dados.concluida !== 'boolean') return 'Envie um status válido.';
+  if ('prioridade' in dados && !PRIORIDADES.has(dados.prioridade)) return 'Escolha uma prioridade válida.';
+  if ('categoria' in dados && (typeof dados.categoria !== 'string' || dados.categoria.trim().length > 40)) {
+    return 'A categoria deve ter até 40 caracteres.';
+  }
   if ('prazo' in dados && dados.prazo !== null) {
     const prazo = dados.prazo;
     const data = typeof prazo === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(prazo)
@@ -61,18 +90,38 @@ function criarApp(db, verificar = token => getAuth().verifyIdToken(token)) {
 
   app.get('/api/tarefas', async (req, res) => {
     const resultado = await req.tarefas.orderBy('criadaEm', 'desc').get();
-    res.json(resultado.docs.map(doc => {
-      const { titulo, descricao, concluida, criadaEm, prazo = null } = doc.data();
-      return { id: doc.id, titulo, descricao, concluida, prazo, criadaEm: criadaEm.toDate().toISOString() };
-    }));
+    res.json(resultado.docs.map(serializarTarefa));
+  });
+
+  app.get('/api/tarefas/stream', (req, res) => {
+    res.set({
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    });
+    res.flushHeaders();
+    const enviar = snapshot => {
+      res.write(`data: ${JSON.stringify(snapshot.docs.map(serializarTarefa))}\n\n`);
+    };
+    const falhar = erro => {
+      console.error('Falha na sincronização:', erro.code || erro.name);
+      res.write(`event: erro\ndata: ${JSON.stringify({ erro: 'A sincronização em tempo real foi interrompida.' })}\n\n`);
+    };
+    const cancelar = req.tarefas.orderBy('criadaEm', 'desc').onSnapshot(enviar, falhar);
+    req.on('close', () => cancelar());
   });
 
   app.post('/api/tarefas', async (req, res) => {
-    const { titulo, descricao = '', prazo = null } = req.body || {};
-    const erro = validarCampos({ titulo, descricao, prazo });
+    const { titulo, descricao = '', prazo = null, prioridade = 'media', categoria = CATEGORIA_PADRAO } = req.body || {};
+    const erro = validarCampos({ titulo, descricao, prazo, prioridade, categoria });
     if (erro) return res.status(400).json({ erro });
     const ref = req.tarefas.doc();
-    const dados = { titulo: titulo.trim(), descricao: descricao.trim(), prazo, concluida: false };
+    const dados = {
+      titulo: titulo.trim(), descricao: descricao.trim(), prazo,
+      prioridade, categoria: categoria.trim() || CATEGORIA_PADRAO,
+      concluida: false, concluidaEm: null
+    };
     const escrita = await ref.create({ ...dados, criadaEm: FieldValue.serverTimestamp() });
     res.status(201).json({ id: ref.id, ...dados, criadaEm: escrita.writeTime.toDate().toISOString() });
   });
@@ -80,15 +129,20 @@ function criarApp(db, verificar = token => getAuth().verifyIdToken(token)) {
   app.patch('/api/tarefas/:id', async (req, res) => {
     const dados = req.body || {};
     const campos = Object.keys(dados);
-    if (!campos.length || campos.some(campo => !['titulo', 'descricao', 'prazo', 'concluida'].includes(campo))) {
+    if (!campos.length || campos.some(campo => !['titulo', 'descricao', 'prazo', 'concluida', 'prioridade', 'categoria'].includes(campo))) {
       return res.status(400).json({ erro: 'Envie apenas os campos editáveis da tarefa.' });
     }
     const erro = validarCampos(dados);
     if (erro) return res.status(400).json({ erro });
     if ('titulo' in dados) dados.titulo = dados.titulo.trim();
     if ('descricao' in dados) dados.descricao = dados.descricao.trim();
-    await req.tarefas.doc(req.params.id).update(dados);
-    res.json({ id: req.params.id, ...dados });
+    if ('categoria' in dados) dados.categoria = dados.categoria.trim() || CATEGORIA_PADRAO;
+    const referencia = req.tarefas.doc(req.params.id);
+    const atualizacoes = { ...dados };
+    if ('concluida' in dados) atualizacoes.concluidaEm = dados.concluida ? FieldValue.serverTimestamp() : null;
+    await referencia.update(atualizacoes);
+    const salvo = await referencia.get();
+    res.json(serializarTarefa(salvo));
   });
 
   app.delete('/api/tarefas/:id', async (req, res) => {

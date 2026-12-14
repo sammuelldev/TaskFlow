@@ -1,5 +1,14 @@
 const el = id => document.getElementById(id);
 let nova = false;
+let tema = localStorage.getItem('taskflow-tema') === 'escuro' ? 'escuro' : 'claro';
+document.documentElement.dataset.tema = tema;
+el('tema').textContent = tema === 'escuro' ? 'Modo claro' : 'Modo escuro';
+el('tema').onclick = () => {
+  tema = tema === 'escuro' ? 'claro' : 'escuro';
+  localStorage.setItem('taskflow-tema', tema);
+  document.documentElement.dataset.tema = tema;
+  el('tema').textContent = tema === 'escuro' ? 'Modo claro' : 'Modo escuro';
+};
 async function preparar() {
   const { auth, sessaoPronta, entrar, cadastrar, observar } = await import('./sessao.js');
   await sessaoPronta;
